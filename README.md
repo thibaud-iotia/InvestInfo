@@ -36,9 +36,16 @@ mais le formulaire est désactivé et l'indique.
 1. Créer un projet gratuit sur [supabase.com](https://supabase.com).
 2. SQL Editor › coller et exécuter [`supabase/schema.sql`](supabase/schema.sql) (tables + règles RLS).
 3. Copier `.env.example` en `.env.local` et renseigner l'URL et la clé `anon` (Project Settings › API).
-4. Authentication › URL Configuration : ajouter l'URL du site GitHub Pages (et `http://localhost:5173`)
+4. Authentication › URL Configuration : mettre l'URL du site GitHub Pages dans « Site URL » (les liens « mot de passe
+   oublié » demandés depuis Electron y renvoient), et ajouter l'URL du site GitHub Pages (et `http://localhost:5173`)
    dans « Redirect URLs ».
-5. Google (optionnel) : Authentication › Providers › Google, avec un client OAuth Google Cloud.
+5. Authentication › Sign In / Providers › Email : activer l'exigence du mot de passe actuel lors d'un changement
+   (« Require current password… ») et fixer la longueur minimale à 8. L'app vérifie déjà l'ancien mot de passe,
+   mais seul ce réglage empêche de contourner la vérification en appelant l'API directement.
+6. Authentication › SMTP : configurer un [SMTP](https://supabase.com/docs/guides/auth/auth-smtp). L'envoi fourni par
+   défaut est réservé aux essais (quelques e-mails par heure, seulement vers les membres du projet). Il sert à la
+   confirmation de compte et au mot de passe oublié.
+7. Google (optionnel) : Authentication › Providers › Google, avec un client OAuth Google Cloud.
    La connexion Google n'est pas proposée dans l'app Electron (e-mail + mot de passe uniquement).
 
 Pour le déploiement, mettre les deux mêmes valeurs dans GitHub › Settings › Secrets and variables ›

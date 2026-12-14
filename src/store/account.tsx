@@ -1,6 +1,8 @@
-import type { Session } from '@supabase/supabase-js'
+import { isAuthRetryableFetchError, type AuthError, type Session } from '@supabase/supabase-js'
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { supabase } from '../lib/supabase'
+import type { AuthLink } from '../lib/authLink'
+import { hasPassword, passwordChangeError, type PasswordChangeError } from '../lib/password'
+import { initialAuthLink, recoveryClient, supabase } from '../lib/supabase'
 import type { AppData, Property } from '../lib/types'
 import { useStore } from './store'
 import { planSync, type Conflict, type RemoteProperty, type RemoteState } from './syncEngine'
@@ -11,6 +13,8 @@ interface Account {
   enabled: boolean
   session: Session | null
   email: string | null
+  /** false for accounts that only sign in with Google. */
+  hasPassword: boolean
   status: SyncStatus
   error: string | null
   conflicts: Conflict[]
@@ -20,7 +24,13 @@ interface Account {
   signIn: (email: string, password: string) => Promise<string | null>
   signInWithGoogle: () => Promise<string | null>
   signOut: () => Promise<void>
-  updatePassword: (password: string) => Promise<string | null>
+  /** `current` is null for accounts that have no password yet. */
+  changePassword: (current: string | null, next: string) => Promise<PasswordChangeError | null>
+  /** Password reset (or expired) link that opened the app, until it is used. */
+  authLink: AuthLink | null
+  requestPasswordReset: (email: string) => Promise<string | null>
+  /** Sets a new password with the reset link. The user then signs in with it. */
+  resetPassword: (next: string) => Promise<PasswordChangeError | null>
   deleteAccount: () => Promise<string | null>
 }
 
@@ -35,12 +45,15 @@ function frError(message: string): string {
   return message
 }
 
+const explainPasswordError = (e: AuthError): PasswordChangeError => passwordChangeError(e.code) ?? { field: null, message: frError(e.message) }
+
 export function AccountProvider({ children }: { children: ReactNode }) {
   const { data, mutate } = useStore()
   const [session, setSession] = useState<Session | null>(null)
   const [status, setStatus] = useState<SyncStatus>('idle')
   const [error, setError] = useState<string | null>(null)
   const [conflicts, setConflicts] = useState<Conflict[]>([])
+  const [authLink, setAuthLink] = useState(initialAuthLink)
   const dataRef = useRef<AppData>(data)
   useEffect(() => {
     dataRef.current = data
@@ -143,6 +156,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
       enabled: supabase !== null,
       session,
       email: session?.user.email ?? null,
+      hasPassword: hasPassword(session?.user.identities),
       status,
       error,
       conflicts,
@@ -171,10 +185,44 @@ export function AccountProvider({ children }: { children: ReactNode }) {
         setConflicts([])
         mutate((d) => ({ ...d, sync: { ...d.sync, lastSyncedAt: null } }))
       },
-      updatePassword: async (password) => {
-        if (!supabase) return 'Compte indisponible'
-        const { error: e } = await supabase.auth.updateUser({ password })
-        return e ? frError(e.message) : null
+      changePassword: async (current, next) => {
+        const email = session?.user.email
+        if (!supabase || !email) return { field: null, message: 'Compte indisponible' }
+        if (current !== null) {
+          // The server only checks current_password when the project requires it (see README), so always check by signing in.
+          const { error: e } = await supabase.auth.signInWithPassword({ email, password: current })
+          if (e) return explainPasswordError(e)
+        }
+        const { error: e } = await supabase.auth.updateUser({ password: next, ...(current !== null && { current_password: current }) })
+        return e ? explainPasswordError(e) : null
+      },
+      authLink,
+      requestPasswordReset: async (email) => {
+        if (!recoveryClient) return 'Compte indisponible'
+        // Electron has no web address to come back to: Supabase then uses the project's Site URL.
+        const redirectTo = window.location.protocol.startsWith('http') ? window.location.origin + window.location.pathname : undefined
+        const { error: e } = await recoveryClient.auth.resetPasswordForEmail(email, { redirectTo })
+        if (!e) return null
+        if (e.code?.startsWith('over_')) return 'Trop de demandes. Réessayez dans quelques minutes.'
+        // Supabase's built-in e-mail service only writes to the members of the project (see README).
+        if (e.code === 'email_address_not_authorized') return "L'envoi d'e-mails à cette adresse n'est pas encore activé."
+        return frError(e.message)
+      },
+      resetPassword: async (next) => {
+        if (!supabase || !recoveryClient || authLink?.kind !== 'recovery') return { field: null, message: 'Compte indisponible' }
+        const { error: linkError } = await recoveryClient.auth.setSession({ access_token: authLink.accessToken, refresh_token: authLink.refreshToken })
+        if (linkError) return { field: null, message: isAuthRetryableFetchError(linkError) ? frError('Failed to fetch') : 'Ce lien a expiré ou a déjà été utilisé. Demandez-en un nouveau.' }
+        const { data: d, error: e } = await recoveryClient.auth.updateUser({ password: next })
+        if (e) return explainPasswordError(e)
+        await recoveryClient.auth.signOut({ scope: 'local' })
+        // The change closed every other session of this account, including the one open here.
+        if (d.user.id === userId) {
+          await supabase.auth.signOut({ scope: 'local' })
+          setConflicts([])
+          mutate((x) => ({ ...x, sync: { ...x.sync, lastSyncedAt: null } }))
+        }
+        setAuthLink(null)
+        return null
       },
       deleteAccount: async () => {
         if (!supabase) return 'Compte indisponible'
@@ -185,7 +233,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
         return null
       },
     }),
-    [session, status, error, conflicts, syncNow, resolveConflict, mutate],
+    [session, userId, status, error, conflicts, authLink, syncNow, resolveConflict, mutate],
   )
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>

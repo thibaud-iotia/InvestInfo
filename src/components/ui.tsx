@@ -1,4 +1,4 @@
-import { CircleCheck, CircleHelp, Info, OctagonX, TriangleAlert } from 'lucide-react'
+import { CircleCheck, CircleHelp, Eye, EyeOff, Info, OctagonX, TriangleAlert } from 'lucide-react'
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { formatInput, parseInput } from '../lib/format'
 
@@ -86,6 +86,49 @@ export function TextField({ label, value, onChange, placeholder, testId, type = 
       <div className="control">
         <input id={id} type={type} data-testid={testId} value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} />
       </div>
+    </div>
+  )
+}
+
+interface PasswordFieldProps {
+  label: string
+  value: string
+  onChange: (v: string) => void
+  autoComplete: 'current-password' | 'new-password'
+  name?: string
+  hint?: string
+  error?: string
+  autoFocus?: boolean
+  testId?: string
+}
+
+export function PasswordField({ label, value, onChange, autoComplete, name, hint, error, autoFocus, testId }: PasswordFieldProps) {
+  const id = useId()
+  const [show, setShow] = useState(false)
+  const note = error || hint
+  return (
+    <div className="field">
+      <label className="field-label" htmlFor={id}>{label}</label>
+      <div className={`control${error ? ' invalid' : ''}`}>
+        <input
+          id={id}
+          name={name}
+          data-testid={testId}
+          type={show ? 'text' : 'password'}
+          autoComplete={autoComplete}
+          autoCapitalize="none"
+          spellCheck={false}
+          autoFocus={autoFocus}
+          value={value}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={note ? `${id}-note` : undefined}
+          onChange={(e) => onChange(e.target.value)}
+        />
+        <button type="button" className="help-btn" aria-label={`${show ? 'Masquer' : 'Afficher'} : ${label}`} onClick={() => setShow((v) => !v)}>
+          {show ? <EyeOff size={16} /> : <Eye size={16} />}
+        </button>
+      </div>
+      {note && <span id={`${id}-note`} className={error ? 'field-error' : 'field-hint'}>{note}</span>}
     </div>
   )
 }

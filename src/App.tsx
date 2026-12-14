@@ -3,6 +3,7 @@ import { HashRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { Shell } from './components/Shell'
 import { AccountAuth, AccountManage } from './screens/Account'
 import { Home } from './screens/Home'
+import { ForgotPassword, ResetPassword } from './screens/PasswordReset'
 import { ProfileView, ProfileWizard } from './screens/Profile'
 import { PropertyList } from './screens/PropertyList'
 import { Results } from './screens/Results'
@@ -46,6 +47,8 @@ export default function App() {
               <Route path="reglages" element={<Settings />} />
               <Route path="compte" element={<AccountAuth />} />
               <Route path="compte/gestion" element={<AccountManage />} />
+              <Route path="compte/mot-de-passe-oublie" element={<ForgotPassword />} />
+              <Route path="compte/nouveau-mot-de-passe" element={<ResetPassword />} />
               <Route path="*" element={<Navigate to="/" replace />} />
             </Route>
           </Routes>

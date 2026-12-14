@@ -1,7 +1,9 @@
-import { ChevronLeft, CircleX, Eye, EyeOff, RefreshCw } from 'lucide-react'
+import { ChevronLeft, CircleX, RefreshCw } from 'lucide-react'
 import { useState } from 'react'
-import { Navigate, useNavigate } from 'react-router-dom'
-import { Alert, ConfirmDialog, Segmented, TextField } from '../components/ui'
+import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
+import { PasswordChange } from '../components/PasswordChange'
+import { Alert, ConfirmDialog, PasswordField, Segmented, TextField } from '../components/ui'
+import { MIN_PASSWORD_LENGTH } from '../lib/password'
 import { useAccount } from '../store/account'
 import { useStore } from '../store/store'
 import { timeAgo } from './Settings'
@@ -9,11 +11,11 @@ import { timeAgo } from './Settings'
 // Google sign-in redirects back to a web origin, which the desktop app (file://) does not have.
 const isElectron = typeof navigator !== 'undefined' && /Electron/i.test(navigator.userAgent)
 
-function BackBar({ title }: { title: string }) {
+export function BackBar({ title, to = '/reglages', label = 'Réglages' }: { title: string; to?: string; label?: string }) {
   const navigate = useNavigate()
   return (
     <div className="topbar">
-      <button type="button" className="back" onClick={() => navigate('/reglages')}><ChevronLeft size={22} />Réglages</button>
+      <button type="button" className="back" onClick={() => navigate(to)}><ChevronLeft size={22} />{label}</button>
       <span className="title">{title}</span>
       <span />
     </div>
@@ -24,17 +26,17 @@ export function AccountAuth() {
   const acc = useAccount()
   const { data } = useStore()
   const navigate = useNavigate()
-  const [mode, setMode] = useState<'creer' | 'connexion'>('creer')
-  const [email, setEmail] = useState('')
+  const { state } = useLocation()
+  const [mode, setMode] = useState<'creer' | 'connexion'>(state?.mode ?? 'creer')
+  const [email, setEmail] = useState<string>(state?.email ?? '')
   const [password, setPassword] = useState('')
-  const [show, setShow] = useState(false)
   const [accept, setAccept] = useState(false)
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState<{ level: 'info' | 'danger'; text: string } | null>(null)
 
   if (acc.session) return <Navigate to="/compte/gestion" replace />
 
-  const canSubmit = acc.enabled && /.+@.+\..+/.test(email) && password.length >= 8 && (mode === 'connexion' || accept)
+  const canSubmit = acc.enabled && /.+@.+\..+/.test(email) && password.length >= MIN_PASSWORD_LENGTH && (mode === 'connexion' || accept)
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -64,14 +66,8 @@ export function AccountAuth() {
       <fieldset className="auth-fields" disabled={!acc.enabled}>
       <Segmented label="Mode" value={mode} onChange={setMode} options={[{ value: 'creer', label: 'Créer un compte' }, { value: 'connexion', label: 'Se connecter' }]} />
       <TextField label="E-mail" type="email" value={email} onChange={setEmail} placeholder="vous@exemple.fr" testId="auth-email" />
-      <div className="field">
-        <label className="field-label" htmlFor="auth-password">Mot de passe</label>
-        <div className="control">
-          <input id="auth-password" data-testid="auth-password" type={show ? 'text' : 'password'} autoComplete={mode === 'creer' ? 'new-password' : 'current-password'} value={password} onChange={(e) => setPassword(e.target.value)} />
-          <button type="button" className="help-btn" aria-label={show ? 'Masquer le mot de passe' : 'Afficher le mot de passe'} onClick={() => setShow((v) => !v)}>{show ? <EyeOff size={16} /> : <Eye size={16} />}</button>
-        </div>
-        <span className="field-hint">8 caractères minimum</span>
-      </div>
+      <PasswordField label="Mot de passe" testId="auth-password" autoComplete={mode === 'creer' ? 'new-password' : 'current-password'} value={password} onChange={setPassword} hint={`${MIN_PASSWORD_LENGTH} caractères minimum`} />
+      {mode === 'connexion' && acc.enabled && <Link to="/compte/mot-de-passe-oublie" state={{ email }} className="link-btn" style={{ alignSelf: 'flex-start' }}>Mot de passe oublié ?</Link>}
       {mode === 'creer' && (
         <label style={{ display: 'flex', gap: 10, alignItems: 'flex-start', fontSize: 13, cursor: 'pointer' }}>
           <input type="checkbox" checked={accept} onChange={(e) => setAccept(e.target.checked)} style={{ width: 20, height: 20, marginTop: 1, accentColor: 'var(--red-500)' }} />
@@ -98,8 +94,6 @@ export function AccountAuth() {
 export function AccountManage() {
   const acc = useAccount()
   const { data, mutate } = useStore()
-  const [pwd, setPwd] = useState<string | null>(null)
-  const [pwdMsg, setPwdMsg] = useState<{ level: 'info' | 'danger'; text: string } | null>(null)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [deleteErr, setDeleteErr] = useState<string | null>(null)
   const navigate = useNavigate()
@@ -113,25 +107,7 @@ export function AccountManage() {
       <section className="card">
         <h2 className="card-title" style={{ fontSize: 16 }}>Identité</h2>
         <div className="kv"><span className="muted">E-mail</span><b>{acc.email}</b></div>
-        <div className="kv">
-          <span className="muted">Mot de passe</span>
-          <span>•••••••••• · <button type="button" className="link-btn" onClick={() => setPwd('')}>Modifier</button></span>
-        </div>
-        {pwd !== null && (
-          <form
-            style={{ display: 'flex', flexDirection: 'column', gap: 8 }}
-            onSubmit={async (e) => {
-              e.preventDefault()
-              const err = await acc.updatePassword(pwd)
-              setPwdMsg(err ? { level: 'danger', text: err } : { level: 'info', text: 'Mot de passe modifié.' })
-              if (!err) setPwd(null)
-            }}
-          >
-            <TextField label="Nouveau mot de passe" type="password" value={pwd} onChange={setPwd} />
-            <button type="submit" className="btn btn-secondary" disabled={pwd.length < 8}>Enregistrer</button>
-          </form>
-        )}
-        {pwdMsg && <Alert level={pwdMsg.level}>{pwdMsg.text}</Alert>}
+        <PasswordChange />
       </section>
 
       <section className="card">
