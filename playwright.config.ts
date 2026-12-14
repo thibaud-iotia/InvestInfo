@@ -27,7 +27,8 @@ export default defineConfig({
       testMatch: /electron\.spec\.ts/,
     },
   ],
-  webServer: [
+  // A packaged app is tested as is: no web build or server needed.
+  webServer: process.env.INVESTINFO_PACKAGED ? undefined : [
     {
       command: 'npm run build && npx vite preview --port 4173 --strictPort',
       url: 'http://localhost:4173/',

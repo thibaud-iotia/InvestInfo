@@ -15,7 +15,7 @@ Un compte **facultatif** (Supabase) permet de synchroniser plusieurs appareils.
 | --- | --- |
 | Web / iPhone | PWA hébergée sur GitHub Pages. Sur iPhone : Safari › Partager › « Sur l'écran d'accueil ». |
 | Desktop (Chrome/Edge) | Même PWA, bouton « Installer » dans la barre d'adresse. |
-| Desktop (Electron) | `npm run electron` (lancer) ou `npm run electron:dist` (installeur dans `release/`). |
+| Desktop (Windows, macOS, Linux) | Installeurs dans les [Releases](https://github.com/thibaud-iotia/InvestInfo/releases/latest). En local : `npm run electron` (lancer) ou `npm run electron:dist` (installeur dans `release/`). |
 
 ## Développement
 
@@ -49,13 +49,30 @@ mais le formulaire est désactivé et l'indique.
    La connexion Google n'est pas proposée dans l'app Electron (e-mail + mot de passe uniquement).
 
 Pour le déploiement, mettre les deux mêmes valeurs dans GitHub › Settings › Secrets and variables ›
-Actions › **Variables** (`VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`).
+Actions : `VITE_SUPABASE_URL` dans **Variables**, `VITE_SUPABASE_ANON_KEY` dans **Secrets** (au niveau du dépôt).
 
 ## Déploiement GitHub Pages
 
 Le workflow [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) lance les tests puis publie
 `dist/` à chaque push sur `main`. Activer Pages : Settings › Pages › Source : **GitHub Actions**.
 Le `base: './'` de Vite et le routage par `#` fonctionnent quel que soit le nom du dépôt.
+
+## Publier les installeurs
+
+```bash
+npm version patch        # ou minor / major : met à jour package.json, crée le commit et le tag vX.Y.Z
+git push --follow-tags
+```
+
+Le workflow [`.github/workflows/release.yml`](.github/workflows/release.yml) lance les tests, construit les
+installeurs Windows (`.exe`), macOS Apple Silicon (`.dmg`) et Linux (`.AppImage`), vérifie que l'app Windows
+démarre, puis publie la release. Elle reste en brouillon tant qu'un installeur manque : relancer les jobs en échec suffit.
+
+Les fichiers vont directement dans la release, sans artifact Actions : ils ne consomment pas le quota de stockage.
+
+Les installeurs ne sont pas signés, le premier lancement demande donc une confirmation :
+Windows › « Informations complémentaires » › « Exécuter quand même » ; macOS › Réglages Système ›
+Confidentialité et sécurité › « Ouvrir quand même ».
 
 ## Structure
 

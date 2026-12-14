@@ -1,7 +1,7 @@
 import type { AppData, Profile, Property, Settings } from './types'
 
 export const FISCAL_RULES_YEAR = 2026
-export const APP_VERSION = '1.0'
+export { version as APP_VERSION } from '../../package.json'
 
 /** Fiscal constants (règles 2026). */
 export const FISCAL = {

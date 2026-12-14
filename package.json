@@ -13,7 +13,7 @@
     "icons": "node scripts/gen-icons.mjs",
     "electron:dev": "concurrently -k \"vite --port 5173 --strictPort\" \"wait-on tcp:5173 && cross-env ELECTRON_DEV_URL=http://localhost:5173 electron .\"",
     "electron": "npm run build && electron .",
-    "electron:dist": "npm run build && electron-builder"
+    "electron:dist": "npm run build && electron-builder --publish never"
   },
   "dependencies": {
     "@fontsource/jetbrains-mono": "^5.3.1",
@@ -54,8 +54,14 @@
     "files": [
       "dist/**/*",
       "electron/**/*",
-      "package.json"
+      "package.json",
+      "!node_modules/**/*"
     ],
+    "electronLanguages": [
+      "fr",
+      "en-US"
+    ],
+    "artifactName": "${productName}-${version}-${arch}.${ext}",
     "win": {
       "target": "nsis",
       "icon": "electron/icon.png"
@@ -63,6 +69,8 @@
     "mac": {
       "target": "dmg",
       "icon": "electron/icon.png",
+      "identity": "-",
+      "hardenedRuntime": false,
       "category": "public.app-category.finance"
     },
     "linux": {
@@ -70,6 +78,7 @@
       "icon": "electron/icon.png"
     },
     "nsis": {
+      "artifactName": "${productName}-Setup-${version}.${ext}",
       "oneClick": false,
       "allowToChangeInstallationDirectory": true
     }

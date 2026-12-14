@@ -1,0 +1,110 @@
+name: Release desktop installers
+
+# npm version patch && git push --follow-tags
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+
+# Installers are uploaded straight to the GitHub release, never as Actions artifacts:
+# release files do not count towards the Actions storage quota.
+jobs:
+  checks:
+    name: Checks and tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # The installer names and the version shown in the app come from package.json.
+      - name: Tag matches package.json
+        run: test "$GITHUB_REF_NAME" = "v$(node -p "require('./package.json').version")"
+      # Without these values the app builds fine, but silently ships with accounts disabled.
+      - name: Supabase configuration is available
+        run: |
+          test -n "$VITE_SUPABASE_URL" || { echo "::error::Repository variable VITE_SUPABASE_URL is missing"; exit 1; }
+          test -n "$VITE_SUPABASE_ANON_KEY" || { echo "::error::Repository secret VITE_SUPABASE_ANON_KEY is missing"; exit 1; }
+        env:
+          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+      - run: npx playwright install --with-deps chromium
+      - run: npx playwright test --project=mobile --project=desktop
+
+  # Draft until every installer is in: "latest" never points to an incomplete release.
+  draft:
+    name: Release draft
+    needs: checks
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      # Re-run: the draft already exists, keep it.
+      - run: >
+          gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1 ||
+          gh release create "$GITHUB_REF_NAME"
+          --repo "$GITHUB_REPOSITORY"
+          --title "InvestInfo ${GITHUB_REF_NAME#v}"
+          --generate-notes
+          --verify-tag
+          --draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  installers:
+    name: Installer ${{ matrix.os }}
+    needs: draft
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            files: release/*.exe
+          - os: macos-latest
+            files: release/*.dmg
+          - os: ubuntu-latest
+            files: release/*.AppImage
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run electron:dist
+        env:
+          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+      # Smoke test of the packaged app (asar contents, icon, locales) before publishing it.
+      - name: Packaged app starts
+        if: runner.os == 'Windows'
+        run: npx playwright test --project=electron
+        env:
+          INVESTINFO_PACKAGED: release/win-unpacked/InvestInfo.exe
+      - run: gh release upload "$GITHUB_REF_NAME" ${{ matrix.files }} --repo "$GITHUB_REPOSITORY" --clobber
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  publish:
+    name: Publish the release
+    needs: installers
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - run: gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft=false
+        env:
+          GH_TOKEN: ${{ github.token }}
